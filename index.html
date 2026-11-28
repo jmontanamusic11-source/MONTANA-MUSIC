@@ -909,9 +909,9 @@ function renderLyrics(song){
  });
  updateSyncedLyrics();
 }
-function updateSyncedLyrics(){
+function updateSyncedLyrics(playbackTime){
  if(!parsedLyrics.length)return;
- const time=audio.currentTime||0;
+ const time=Number.isFinite(playbackTime)?playbackTime:(audio.currentTime||0);
  let active=-1;
  for(let i=0;i<parsedLyrics.length;i++){
   if(parsedLyrics[i].time<=time)active=i;
@@ -1375,6 +1375,7 @@ window.addEventListener('montana-native-state',event=>{
   currentTime.textContent=formatTime(state.position/1000);
   duration.textContent=formatTime(state.duration/1000);
  }
+ if(Number.isFinite(state.position))updateSyncedLyrics(state.position/1000);
 });
 
 audio.ontimeupdate=()=>{
