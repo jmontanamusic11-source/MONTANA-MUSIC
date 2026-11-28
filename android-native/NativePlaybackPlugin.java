@@ -2,6 +2,12 @@ package com.montanamusic.app;
 
 import android.content.ComponentName;
 import android.net.Uri;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.security.MessageDigest;
 
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.MediaMetadata;
@@ -136,6 +142,95 @@ public final class NativePlaybackPlugin extends Plugin {
             call.resolve();
             emitState();
         });
+    }
+
+    private String offlineFileName(String mediaId, String extension) throws Exception {
+        byte[] digest = MessageDigest.getInstance("SHA-256").digest(mediaId.getBytes("UTF-8"));
+        StringBuilder hex = new StringBuilder();
+        for (byte b : digest) hex.append(String.format("%02x", b));
+        return hex.toString() + extension;
+    }
+
+    @PluginMethod
+    public void downloadTrack(PluginCall call) {
+        String source = call.getString("url", "");
+        String mediaId = call.getString("mediaId", "");
+        if (source.isEmpty() || mediaId.isEmpty()) {
+            call.reject("Falta la dirección o el identificador de la canción.");
+            return;
+        }
+        new Thread(() -> {
+            HttpURLConnection connection = null;
+            File temporary = null;
+            try {
+                Uri sourceUri = Uri.parse(source);
+                String segment = sourceUri.getLastPathSegment();
+                String extension = ".mp3";
+                if (segment != null && segment.matches("(?i).+\\.(mp3|m4a|aac|ogg|opus|wav|flac)")) {
+                    extension = segment.substring(segment.lastIndexOf('.')).toLowerCase();
+                }
+                File directory = new File(getContext().getFilesDir(), "offline_music");
+                if (!directory.exists() && !directory.mkdirs()) throw new Exception("No se pudo crear la carpeta de descargas.");
+                String name = offlineFileName(mediaId, extension);
+                File destination = new File(directory, name);
+                temporary = new File(directory, name + ".part");
+                connection = (HttpURLConnection) new URL(source).openConnection();
+                connection.setConnectTimeout(20000);
+                connection.setReadTimeout(60000);
+                connection.setInstanceFollowRedirects(true);
+                connection.connect();
+                int response = connection.getResponseCode();
+                if (response < 200 || response >= 300) throw new Exception("El servidor no permitió descargar la canción (HTTP " + response + ").");
+                try (InputStream input = connection.getInputStream();
+                     FileOutputStream output = new FileOutputStream(temporary)) {
+                    byte[] buffer = new byte[64 * 1024];
+                    int count;
+                    while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+                    output.getFD().sync();
+                }
+                if (!temporary.renameTo(destination)) throw new Exception("No se pudo guardar el archivo descargado.");
+                JSObject result = new JSObject();
+                result.put("mediaId", mediaId);
+                result.put("uri", Uri.fromFile(destination).toString());
+                result.put("size", destination.length());
+                call.resolve(result);
+            } catch (Exception e) {
+                if (temporary != null && temporary.exists()) temporary.delete();
+                call.reject("No se pudo descargar la canción: " + e.getMessage(), e);
+            } finally {
+                if (connection != null) connection.disconnect();
+            }
+        }, "MontanaMusicDownload").start();
+    }
+
+    @PluginMethod
+    public void deleteDownload(PluginCall call) {
+        String mediaId = call.getString("mediaId", "");
+        if (mediaId.isEmpty()) {
+            call.reject("Falta el identificador de la canción.");
+            return;
+        }
+        try {
+            File directory = new File(getContext().getFilesDir(), "offline_music");
+            boolean deleted = false;
+            if (directory.exists()) {
+                File[] files = directory.listFiles();
+                if (files != null) {
+                    for (File file : files) {
+                        if (file.getName().endsWith(".part")) continue;
+                        String name = file.getName();
+                        int dot = name.lastIndexOf('.');
+                        String extension = dot >= 0 ? name.substring(dot) : ".mp3";
+                        if (name.equals(offlineFileName(mediaId, extension))) deleted = file.delete() || deleted;
+                    }
+                }
+            }
+            JSObject result = new JSObject();
+            result.put("deleted", deleted);
+            call.resolve(result);
+        } catch (Exception e) {
+            call.reject("No se pudo eliminar la descarga.", e);
+        }
     }
 
     @PluginMethod
