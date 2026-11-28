@@ -1264,7 +1264,7 @@ async function play(i){
      const url=saved?.uri || (offset===before?audioUrl:await getAudioUrl(song,86400));
      let artwork='';
      const cover=coverFiles.find(f=>f.name&&f.name.startsWith(song.path+'__cover_'));
-     if(cover){
+     if(cover&&!saved){
       try{const result=await db.storage.from(COVER_BUCKET).createSignedUrl(cover.name,86400);artwork=result.data?.signedUrl||'';}catch(_){}
      }
      return {mediaId:song.path,url,title:songTitle(song),artist:songArtist(song),artwork};
@@ -1574,17 +1574,14 @@ async function renderDownloads(){
  document.getElementById('downloadCount').textContent=entries.length+' canciones';
  if(!entries.length){grid.innerHTML='<p class="empty">Todavía no has descargado canciones. Pulsa «Descargar» en cualquier canción cuando tengas conexión.</p>';return;}
  for(const entry of entries){
-  const song=songs.find(s=>s.path===entry.mediaId);
-  if(song){
-   const card=await createSongCard(song,songs.indexOf(song),false);
-   const remove=document.createElement('button');remove.className='smallButton danger';remove.style.marginTop='8px';remove.textContent='Eliminar descarga';remove.onclick=()=>removeDownload(entry.mediaId);card.appendChild(remove);grid.appendChild(card);
-  }else{
-   const card=document.createElement('div');card.className='card';
-   const title=document.createElement('h3');title.textContent=entry.title||'Canción descargada';
-   const artist=document.createElement('p');artist.textContent=entry.artist||'';
-   const remove=document.createElement('button');remove.className='smallButton danger';remove.textContent='Eliminar descarga';remove.onclick=()=>removeDownload(entry.mediaId);
-   card.append(title,artist,remove);grid.appendChild(card);
-  }
+  const song=songs.find(s=>s.path===entry.mediaId),card=document.createElement('div');card.className='card';
+  const cover=document.createElement('div');cover.className='cover';cover.textContent='♫';
+  const playButton=document.createElement('button');playButton.textContent='▶';playButton.setAttribute('aria-label','Reproducir sin conexión');playButton.onclick=()=>{if(song)play(songs.indexOf(song));else status('No se encontró la información de esta canción en la biblioteca guardada.');};cover.appendChild(playButton);
+  const title=document.createElement('h3');title.textContent=entry.title|| (song?songTitle(song):'Canción descargada');
+  const artist=document.createElement('p');artist.textContent=entry.artist|| (song?songArtist(song):'');
+  const label=document.createElement('small');label.textContent='✓ Guardada en este teléfono';
+  const remove=document.createElement('button');remove.className='smallButton danger';remove.style.marginTop='10px';remove.textContent='Eliminar descarga';remove.onclick=()=>removeDownload(entry.mediaId);
+  card.append(cover,title,artist,label,remove);grid.appendChild(card);
  }
 }
 /* PLAYLISTS */
