@@ -471,6 +471,8 @@ const FAVORITES_TABLE='montana_favoritos',PLAYLISTS_TABLE='montana_playlists',PL
 const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY),audio=document.getElementById('audio');
 const statusBox=document.getElementById('status');
 let songs=[],coverFiles=[],metadata={},artists=[],currentUser=null;
+const LIBRARY_CACHE_MS=5*60*1000,ARTIST_CACHE_MS=10*60*1000;
+let libraryLoadedAt=0,libraryLoadPromise=null,artistsLoadedAt=0,artistsLoadPromise=null;
 let index=-1,isAdmin=false,editingSong=null,editingArtist=null,editorMode='song',currentArtist=null,currentView='home';
 let nativePlaybackActive=false,nativeIsPlaying=false;
 let favorites=new Set(),playlists=[],activePlaylist=null;
@@ -697,29 +699,42 @@ async function showArtistProfile(id){
  window.scrollTo({top:0,behavior:'smooth'});
 }
 
-async function loadSongs(){
- status('Buscando canciones...');
- const {data,error}=await db.storage.from(BUCKET).list('',{limit:1000,sortBy:{column:'created_at',order:'desc'}});
- if(error){status('Error al cargar canciones: '+error.message);return}
- songs=(data||[]).filter(f=>f.name&&!f.name.startsWith('.')).map(f=>({name:f.name.replace(/^\d+-/,'').replace(/\.[^.]+$/,''),path:f.name,created_at:f.created_at||f.updated_at||null}));
- const {data:cd}=await db.storage.from(COVER_BUCKET).list('',{limit:1000});coverFiles=cd||[];
- const {data:md,error:me}=await db.from(META_TABLE).select('*');metadata={};if(!me)(md||[]).forEach(m=>metadata[m.storage_path]=m);
- try{localStorage.setItem('montanaMusicLibraryCache',JSON.stringify({songs,metadata,coverFiles}));}catch(_){}
- await renderSongs();
- const launches=songs.filter(s=>songCategory(s)==='lanzamientos').length;
- total.textContent=launches+' lanzamientos';launchTotal.textContent=launches+' canciones';unreleasedTotal.textContent=(songs.length-launches)+' canciones';
- if(me)status('Canciones cargadas. No se pudo leer su información: '+me.message);else status(songs.length?'Biblioteca actualizada.':'Todavía no hay canciones.');
- if(currentUser)await loadFavorites();
- if(currentView==='search')await runAdvancedSearch();
- if(currentView==='artistProfile'&&currentArtist)await showArtistProfile(currentArtist.id);
+async function loadSongs(force=false){
+ if(!force&&songs.length&&Date.now()-libraryLoadedAt<LIBRARY_CACHE_MS){return}
+ if(libraryLoadPromise)return libraryLoadPromise;
+ libraryLoadPromise=(async()=>{
+  status('Buscando canciones...');
+  const {data,error}=await db.storage.from(BUCKET).list('',{limit:1000,sortBy:{column:'created_at',order:'desc'}});
+  if(error){status('Error al cargar canciones: '+error.message);return}
+  songs=(data||[]).filter(f=>f.name&&!f.name.startsWith('.')).map(f=>({name:f.name.replace(/^\d+-/,'').replace(/\.[^.]+$/,''),path:f.name,created_at:f.created_at||f.updated_at||null}));
+  const {data:cd,error:ce}=await db.storage.from(COVER_BUCKET).list('',{limit:1000});if(!ce)coverFiles=cd||[];
+  const {data:md,error:me}=await db.from(META_TABLE).select('*');metadata={};if(!me)(md||[]).forEach(m=>metadata[m.storage_path]=m);
+  libraryLoadedAt=Date.now();
+  try{localStorage.setItem('montanaMusicLibraryCache',JSON.stringify({songs,metadata,coverFiles,savedAt:libraryLoadedAt}));}catch(_){}
+  await renderSongs();
+  const launches=songs.filter(s=>songCategory(s)==='lanzamientos').length;
+  total.textContent=launches+' lanzamientos';launchTotal.textContent=launches+' canciones';unreleasedTotal.textContent=(songs.length-launches)+' canciones';
+  if(me)status('Canciones cargadas. No se pudo leer su información: '+me.message);else status(songs.length?'Biblioteca actualizada.':'Todavía no hay canciones.');
+  if(currentUser)await loadFavorites();
+  if(currentView==='search')await runAdvancedSearch();
+  if(currentView==='artistProfile'&&currentArtist)await showArtistProfile(currentArtist.id);
+ })();
+ try{await libraryLoadPromise}finally{libraryLoadPromise=null}
 }
-async function loadArtists(){
- const {data,error}=await db.from(ARTIST_TABLE).select('*').order('name');
- if(error){status('No se pudieron cargar los artistas: '+error.message);return}
- artists=data||[];await renderArtists();
- if(index>=0&&songs[index])await renderNowPlayingArtist(songs[index]);
- if(currentView==='search')await runAdvancedSearch();
- if(currentView==='artistProfile'&&currentArtist)await showArtistProfile(currentArtist.id);
+async function loadArtists(force=false){
+ if(!force&&artists.length&&Date.now()-artistsLoadedAt<ARTIST_CACHE_MS)return;
+ if(artistsLoadPromise)return artistsLoadPromise;
+ artistsLoadPromise=(async()=>{
+  const {data,error}=await db.from(ARTIST_TABLE).select('*').order('name');
+  if(error){status('No se pudieron cargar los artistas: '+error.message);return}
+  artists=data||[];artistsLoadedAt=Date.now();
+  try{localStorage.setItem('montanaMusicArtistsCache',JSON.stringify({artists,savedAt:artistsLoadedAt}));}catch(_){}
+  await renderArtists();
+  if(index>=0&&songs[index])await renderNowPlayingArtist(songs[index]);
+  if(currentView==='search')await runAdvancedSearch();
+  if(currentView==='artistProfile'&&currentArtist)await showArtistProfile(currentArtist.id);
+ })();
+ try{await artistsLoadPromise}finally{artistsLoadPromise=null}
 }
 async function createSongCard(song,i,adminTools=true){
  const info=getInfo(song),card=document.createElement('div');card.className='card';
@@ -834,6 +849,7 @@ async function saveSongMetadata(){
  }
 
  metadata[savedPath]=r;
+ libraryLoadedAt=0;
  closeEditor();
 
  await renderSongs();
@@ -868,7 +884,7 @@ async function saveArtist(){
  const r={name,biography,image_path,updated_at:new Date().toISOString()};
  const q=editingArtist?await db.from(ARTIST_TABLE).update(r).eq('id',editingArtist.id):await db.from(ARTIST_TABLE).insert(r);
  if(q.error){status('No se pudo guardar artista: '+q.error.message);return}
- closeEditor();await loadArtists();status('¡Perfil guardado!');
+ closeEditor();await loadArtists(true);status('¡Perfil guardado!');
 }
 async function uploadCover(song,input){
  const f=input.files?.[0];if(!f||!isAdmin)return;
@@ -878,7 +894,7 @@ async function uploadCover(song,input){
  status('Subiendo portada...');
  const {error}=await db.storage.from(COVER_BUCKET).upload(song.path+'__cover_'+Date.now()+'.'+ext,f,{contentType:f.type,upsert:false});
  input.value='';if(error){status('Error al subir portada: '+error.message);return}
- status('¡Portada guardada!');await loadSongs()
+ status('¡Portada guardada!');await loadSongs(true)
 }
 
 /* LETRAS SINCRONIZADAS */
@@ -1748,7 +1764,7 @@ document.getElementById('files').addEventListener('change',async e=>{
  }
  e.target.value='';
  status('¡Canciones subidas correctamente!');
- await loadSongs();
+ await loadSongs(true);
 });
 
 /* ACTUALIZACIÓN DE AUTENTICACIÓN E INICIO */
@@ -1757,7 +1773,8 @@ db.auth.onAuthStateChange((event,session)=>{
 });
 
 async function init(){
- try{const cached=JSON.parse(localStorage.getItem('montanaMusicLibraryCache')||'null');if(cached&&Array.isArray(cached.songs)){songs=cached.songs;metadata=cached.metadata||{};coverFiles=cached.coverFiles||[];await renderSongs();}}catch(_){}
+ try{const cached=JSON.parse(localStorage.getItem('montanaMusicLibraryCache')||'null');if(cached&&Array.isArray(cached.songs)){songs=cached.songs;metadata=cached.metadata||{};coverFiles=cached.coverFiles||[];libraryLoadedAt=Number(cached.savedAt)||0;await renderSongs();}}catch(_){}
+ try{const cachedArtists=JSON.parse(localStorage.getItem('montanaMusicArtistsCache')||'null');if(cachedArtists&&Array.isArray(cachedArtists.artists)){artists=cachedArtists.artists;artistsLoadedAt=Number(cachedArtists.savedAt)||0;await renderArtists();}}catch(_){}
  await checkUser();
  await loadSongs();
  await loadArtists();
