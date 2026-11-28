@@ -932,7 +932,7 @@ function updateSyncedLyrics(playbackTime){
  });
  if(active>=0){
   const current=elements[active];
-  if(current)current.scrollIntoView({behavior:'smooth',block:'center'});
+  if(current)current.scrollIntoView({behavior:'auto',block:'center'});
  }
 }
 
@@ -1782,14 +1782,18 @@ init();
    window.dispatchEvent(new CustomEvent('montana-native-state',{detail:state}));
   });
   window.nativePlaybackBridgeReady=true;
-  setInterval(async()=>{
+  // Actualiza la posición con mayor frecuencia para que la letra siga al audio.
+  // El ciclo espera a terminar cada consulta antes de iniciar la siguiente.
+  const pollPlaybackPosition=async()=>{
    try{
     if(window.nativePlaybackActive){
      const state=await NativePlayback.getState();
      window.dispatchEvent(new CustomEvent('montana-native-state',{detail:state}));
     }
    }catch(_){}
-  },1000);
+   setTimeout(pollPlaybackPosition,150);
+  };
+  pollPlaybackPosition();
  }catch(error){
   console.error('No se pudo inicializar el reproductor nativo:',error);
  }
