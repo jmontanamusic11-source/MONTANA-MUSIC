@@ -305,6 +305,7 @@ h1 span{color:#e32636}
   <div><h3>Iniciar sesión</h3><input class="field" id="userEmail" type="email" autocomplete="email" placeholder="Tu correo"><input class="field" id="userPassword" type="password" autocomplete="current-password" placeholder="Contraseña"><button class="action" onclick="loginUser()">Entrar</button></div>
   <div><h3>Crear cuenta</h3><input class="field" id="signupEmail" type="email" autocomplete="email" placeholder="Tu correo"><input class="field" id="signupPassword" type="password" autocomplete="new-password" placeholder="Crea una contraseña (mín. 6 caracteres)"><button class="action" onclick="signUpUser()">Registrarme</button></div>
  </div>
+ <div id="profileAdminLogin" class="profileSettings"><button type="button" onclick="toggleAdminLogin()">♙ Acceso de administrador</button><div id="profileAdminLoginPanel" hidden><h3>Iniciar sesión de administrador</h3><input class="field" id="adminEmail" type="email" autocomplete="username" placeholder="Correo del administrador"><input class="field" id="adminPassword" type="password" autocomplete="current-password" placeholder="Contraseña"><button class="action" style="width:100%" onclick="login()">Entrar como administrador</button></div></div>
  <div class="profileMenuActions"><button class="smallButton" id="profileMyMusic" onclick="closeProfileMenu();showMyMusic()">Mi música</button><button class="smallButton danger" id="userLogout" style="display:none" onclick="logoutUser()">Cerrar sesión</button></div>
  <div class="profileSettings"><button type="button" onclick="toggleProfileSettings()">⚙️ Configuración</button><div id="profileSettingsPanel" hidden><label class="dataSaverRow"><span><strong>Modo ahorro de datos</strong><small>Evita cargar portadas y artistas en segundo plano. Puedes cambiarlo cuando quieras.</small></span><input id="dataSaverToggle" type="checkbox" onchange="setDataSaver(this.checked)"></label></div></div>
 </div>
@@ -379,8 +380,7 @@ h1 span{color:#e32636}
 
 <div id="offlineView" style="display:none"><section class="section"><div class="heading"><h2>↓ Mis descargas</h2><small id="downloadCount">0 canciones</small></div><p class="searchHint">Estas canciones están guardadas en este teléfono y se pueden escuchar sin internet ni datos.</p><div class="grid" id="downloadGrid"></div></section></div>
 
-<section class="upload" id="adminPanel"><h3>♙ Acceso de administrador</h3><p>Inicia sesión para administrar MONTANA MUSIC.</p>
-<div id="loginArea"><input id="email" type="email" placeholder="Correo del administrador"><input id="password" type="password" placeholder="Contraseña"><button class="action" onclick="login()">Iniciar sesión</button></div>
+<section class="upload" id="adminPanel" style="display:none"><h3>♙ Administración de MONTANA MUSIC</h3>
 <div id="adminArea"><p>Sesión de administrador activa.</p><label for="files">＋ Seleccionar canciones</label><input id="files" type="file" accept="audio/*" multiple hidden>
 <div style="margin-top:12px"><button class="action" onclick="openArtistEditor()">＋ Crear artista</button><button class="action" onclick="logout()">Cerrar sesión de administrador</button></div></div>
 </section>
@@ -509,6 +509,7 @@ function dataSaverKey(){return 'montanaMusicDataSaver_'+(currentUser?.id||'guest
 function isDataSaverEnabled(){try{return localStorage.getItem(dataSaverKey())==='1'}catch(_){return false}}
 function syncDataSaverControl(){const t=document.getElementById('dataSaverToggle');if(t)t.checked=isDataSaverEnabled()}
 function toggleProfileSettings(){const p=document.getElementById('profileSettingsPanel');p.hidden=!p.hidden;syncDataSaverControl()}
+function toggleAdminLogin(){const p=document.getElementById('profileAdminLoginPanel');p.hidden=!p.hidden}
 function setDataSaver(enabled){try{localStorage.setItem(dataSaverKey(),enabled?'1':'0')}catch(_){}syncDataSaverControl();if(enabled){status('Modo ahorro de datos activado. Las portadas y artistas no se cargarán automáticamente.')}else{status('Modo ahorro de datos desactivado.');if(currentView==='artists')loadArtists(true)}}
 function getInfo(s){return metadata[s.path]||{}}
 function songTitle(s){return getInfo(s).title||s.name}
@@ -1492,8 +1493,9 @@ async function checkUser(){
  currentUser=!error?data.user:null;
  isAdmin=!!currentUser&&currentUser.id===ADMIN_ID;
 
- loginArea.style.display=isAdmin?'none':'block';
+ adminPanel.style.display=isAdmin?'block':'none';
  adminArea.style.display=isAdmin?'block':'none';
+ profileAdminLogin.style.display=isAdmin?'none':'block';
  profileInitial.textContent=currentUser?(currentUser.email||'U').charAt(0).toUpperCase():'N';
  profileInitial.setAttribute('aria-label',currentUser?'Menú de cuenta: '+currentUser.email:'Abrir menú de cuenta');
  profileMenuTitle.textContent=currentUser?'Mi cuenta':'Tu cuenta';
@@ -1556,8 +1558,8 @@ async function logoutUser(){
 }
 
 async function login(){
- const email=document.getElementById('email').value.trim();
- const password=document.getElementById('password').value;
+ const email=document.getElementById('adminEmail').value.trim();
+ const password=document.getElementById('adminPassword').value;
  if(!email||!password){
   status('Escribe el correo y la contraseña del administrador.');
   return;
@@ -1566,7 +1568,7 @@ async function login(){
  const {data,error}=await db.auth.signInWithPassword({email,password});
  if(error){status('No se pudo iniciar sesión: '+error.message);return}
  if(data.user.id!==ADMIN_ID){
-  status('Esta cuenta es de usuario. Usa el acceso de Mi música; no tiene permisos de administrador.');
+  status('Esta cuenta no tiene permisos de administrador.');
   await checkUser();
   return;
  }
