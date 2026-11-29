@@ -39,6 +39,8 @@ main{max-width:1100px;margin:auto;padding:25px 6%}
 h1{font-size:clamp(36px,8vw,58px);margin:20px 0}
 h1 span{color:#e32636}
 .hero p{color:#c5c5c5;font-size:13px;line-height:1.7}
+#recentAlbums:empty{display:none}
+.releaseDate{display:block;font-size:10px;color:#e6b64c;margin-top:7px}
 .primary{background:#e32636;padding:13px 19px;border-radius:9px;margin-top:22px;color:white}
 .primary:hover,.action:hover{background:#bd1727}
 .section{margin-top:35px}
@@ -321,12 +323,12 @@ h1 span{color:#e32636}
 </nav>
 <main>
 <div id="homeView">
-<section class="hero"><div class="tag">EL SONIDO DEL FUTURO</div><h1>Descubre música<br><span>antes que nadie.</span></h1>
-<p>Un espacio para nuevos sonidos, artistas independientes y música que todavía no ha llegado al mundo.</p>
-<button class="primary" onclick="showLaunches()">Explorar lanzamientos ↗</button>
-<button class="primary" onclick="showUnreleased()">Escuchar inéditas ✦</button>
+<section class="hero"><div class="tag">MONTANA MUSIC · ESTRENOS</div><h1>Estrenos<br><span>recientes.</span></h1>
+<p>Descubre las canciones, sencillos y álbumes que acaban de salir. Ordenados por su fecha oficial de estreno, con su portada y toda su información.</p>
+<button class="primary" onclick="showLaunches()">Ver todos los lanzamientos ↗</button>
 </section>
-<section class="section"><div class="heading"><h2>Últimos lanzamientos</h2><small id="total">Cargando...</small></div><div class="grid" id="library"></div></section>
+<section class="section"><div class="heading"><h2>Álbumes recientes</h2><small id="recentAlbumTotal">0 álbumes</small></div><div class="grid" id="recentAlbums"></div></section>
+<section class="section"><div class="heading"><h2>Canciones recién estrenadas</h2><small id="total">Cargando...</small></div><div class="grid" id="library"></div></section>
 </div>
 
 <div id="searchView" style="display:none">
@@ -780,7 +782,7 @@ async function createSongCard(song,i,adminTools=true){
  const cat=document.createElement('small');cat.textContent=songCategory(song)==='ineditas'?'✦ Inédita':'♫ Lanzamiento';card.appendChild(cat);
  if(info.album){const x=document.createElement('small');x.textContent='Álbum: '+info.album;card.appendChild(x)}
  if(info.genre){const x=document.createElement('small');x.textContent='Género: '+info.genre;card.appendChild(x)}
- const date=document.createElement('small');date.textContent='Subida: '+displayDate(song.created_at);card.appendChild(date);
+ const date=document.createElement('small');date.className='releaseDate';date.textContent='Estreno: '+displayDate(info.release_date);card.appendChild(date);
  if(currentUser){
   const fav=document.createElement('button');fav.className='smallButton';fav.style.marginTop='9px';fav.textContent=favorites.has(song.path)?'♥ Quitar favorito':'♡ Añadir a favoritos';fav.onclick=()=>toggleFavorite(song.path);card.appendChild(fav);
   if(adminTools){const add=document.createElement('button');add.className='smallButton';add.style.margin='9px 0 0 6px';add.textContent='＋ Playlist';add.onclick=()=>choosePlaylist(song.path);card.appendChild(add)}
@@ -799,10 +801,55 @@ async function fillSongGrid(id,list){
  if(!list.length){grid.innerHTML='<p class="empty">Todavía no hay canciones en esta sección.</p>';return}
  for(const s of list)grid.appendChild(await createSongCard(s,songs.indexOf(s),true));
 }
+function releaseTimestamp(song){
+ const value=getInfo(song).release_date;
+ if(!value)return 0;
+ const stamp=new Date(value+'T00:00:00').getTime();
+ return Number.isFinite(stamp)?stamp:0;
+}
+function newestFirst(list){
+ return [...list].sort((a,b)=>releaseTimestamp(b)-releaseTimestamp(a));
+}
+async function renderRecentAlbums(list){
+ const grid=document.getElementById('recentAlbums');
+ if(!grid)return;
+ grid.innerHTML='';
+ const groups=new Map();
+ for(const song of list){
+  const info=getInfo(song),album=(info.album||'').trim();
+  if(!album)continue;
+  const key=normalizeSearch(album)+'|'+normalizeSearch(songArtist(song));
+  if(!groups.has(key))groups.set(key,{album,artist:songArtist(song),songs:[],date:releaseTimestamp(song)});
+  const group=groups.get(key);group.songs.push(song);
+  if(releaseTimestamp(song)&&(!group.date||releaseTimestamp(song)<group.date))group.date=releaseTimestamp(song);
+ }
+ const albums=[...groups.values()].sort((a,b)=>b.date-a.date);
+ const total=document.getElementById('recentAlbumTotal');
+ if(total)total.textContent=albums.length+' álbumes';
+ if(!albums.length){grid.innerHTML='<p class="empty">Todavía no hay álbumes con fecha de estreno registrada.</p>';return}
+ for(const group of albums){
+  const first=group.songs[0],card=document.createElement('div');card.className='card';
+  const cover=document.createElement('div');cover.className='cover';cover.textContent='♫';
+  const mc=coverFiles.find(f=>f.name&&f.name.startsWith(first.path+'__cover_'));
+  if(mc&&!isDataSaverEnabled()){
+   const {data}=await getCachedCoverUrl(mc.name,3600);
+   if(data?.signedUrl){const img=document.createElement('img');img.loading='lazy';img.decoding='async';img.src=data.signedUrl;img.alt='Portada de '+group.album;cover.appendChild(img)}
+  }
+  const play=document.createElement('button');play.textContent='▶';play.onclick=()=>play(songs.indexOf(first));cover.appendChild(play);
+  const title=document.createElement('h3');title.textContent=group.album;
+  const artist=document.createElement('p');artist.textContent=group.artist;
+  const kind=document.createElement('small');kind.textContent='ÁLBUM · '+group.songs.length+' canciones';
+  const date=document.createElement('small');date.className='releaseDate';date.textContent='Estreno: '+(group.date?displayDate(new Date(group.date).toISOString().slice(0,10)):'Fecha no registrada');
+  card.append(cover,title,artist,kind,date);
+  grid.appendChild(card);
+ }
+}
 async function renderSongs(){
- await fillSongGrid('library',songs.filter(s=>songCategory(s)==='lanzamientos'));
- await fillSongGrid('launchLibrary',songs.filter(s=>songCategory(s)==='lanzamientos'));
- await fillSongGrid('unreleasedLibrary',songs.filter(s=>songCategory(s)==='ineditas'));
+ const released=newestFirst(songs.filter(s=>songCategory(s)==='lanzamientos'));
+ await renderRecentAlbums(released);
+ await fillSongGrid('library',released);
+ await fillSongGrid('launchLibrary',released);
+ await fillSongGrid('unreleasedLibrary',newestFirst(songs.filter(s=>songCategory(s)==='ineditas')));
 }
 async function renderArtists(){
  const grid=artistGrid;grid.innerHTML='';artistTotal.textContent=artists.length+' artistas';
