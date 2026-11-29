@@ -41,6 +41,16 @@ h1 span{color:#e32636}
 .hero p{color:#c5c5c5;font-size:13px;line-height:1.7}
 #recentAlbums:empty{display:none}
 .releaseDate{display:block;font-size:10px;color:#e6b64c;margin-top:7px}
+.releaseIntro{padding:4px 2px 0;margin-bottom:4px}.releaseIntro h2{font-size:25px;margin:8px 0 4px}.releaseIntro p{font-size:12px;color:#aaa;margin:0}
+.releaseSection{margin-top:22px}.releaseSection .heading{margin-bottom:12px}
+.releaseRail{display:flex;overflow-x:auto;overflow-y:hidden;gap:12px;padding:0 2px 10px;scroll-snap-type:x mandatory;scrollbar-width:thin;-webkit-overflow-scrolling:touch}
+.releaseRail .card{flex:0 0 148px;width:148px;scroll-snap-align:start;padding:8px}
+.releaseRail .cover{width:100%;aspect-ratio:1}
+.releaseRail .card h3{font-size:12px;margin:9px 0 4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.releaseRail .card p{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.releaseRail .card small{font-size:9px}
+.releaseRail::-webkit-scrollbar{height:4px}.releaseRail::-webkit-scrollbar-thumb{background:#444;border-radius:8px}
+@media(min-width:700px){.releaseRail .card{flex-basis:170px;width:170px}}
 .primary{background:#e32636;padding:13px 19px;border-radius:9px;margin-top:22px;color:white}
 .primary:hover,.action:hover{background:#bd1727}
 .section{margin-top:35px}
@@ -323,12 +333,9 @@ h1 span{color:#e32636}
 </nav>
 <main>
 <div id="homeView">
-<section class="hero"><div class="tag">MONTANA MUSIC · ESTRENOS</div><h1>Estrenos<br><span>recientes.</span></h1>
-<p>Descubre las canciones, sencillos y álbumes que acaban de salir. Ordenados por su fecha oficial de estreno, con su portada y toda su información.</p>
-<button class="primary" onclick="showLaunches()">Ver todos los lanzamientos ↗</button>
-</section>
-<section class="section"><div class="heading"><h2>Álbumes recientes</h2><small id="recentAlbumTotal">0 álbumes</small></div><div class="grid" id="recentAlbums"></div></section>
-<section class="section"><div class="heading"><h2>Canciones recién estrenadas</h2><small id="total">Cargando...</small></div><div class="grid" id="library"></div></section>
+<section class="releaseIntro"><div class="tag">MONTANA MUSIC · ESTRENOS</div><h2>Recién estrenados</h2><p>Desliza para descubrir música nueva</p></section>
+<section class="section releaseSection"><div class="heading"><h2>Álbumes nuevos</h2><small id="recentAlbumTotal">0 álbumes</small></div><div class="grid releaseRail" id="recentAlbums"></div></section>
+<section class="section releaseSection"><div class="heading"><h2>Canciones nuevas</h2><small id="total">Cargando...</small></div><div class="grid releaseRail" id="library"></div></section>
 </div>
 
 <div id="searchView" style="display:none">
