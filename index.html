@@ -23,7 +23,12 @@ header{display:flex;justify-content:space-between;align-items:center}
 .profileMenu .authGrid h3{font-size:13px;margin-bottom:5px}
 .profileMenu .field{margin:5px 0}
 .profileMenuActions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
-.profileMenuActions button{padding:10px 12px;border-radius:8px}
+ .profileMenuActions button{padding:10px 12px;border-radius:8px}
+ .profileSettings{border-top:1px solid #444;margin-top:14px;padding-top:12px}
+ .profileSettings button{width:100%;text-align:left;padding:10px;border-radius:8px;background:#303030;color:#fff}
+ .dataSaverRow{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px;padding:10px;background:#242424;border-radius:8px}
+ .dataSaverRow small{display:block;color:#aaa;font-size:11px;margin-top:4px}
+ .dataSaverRow input{width:20px;height:20px;accent-color:#e0b43c}
 @media(min-width:650px){.profileMenu .authGrid{grid-template-columns:1fr 1fr}}
 nav{display:flex;gap:18px;overflow-x:auto}
 nav button{background:none;color:#aaa;white-space:nowrap;font-size:13px}
@@ -301,6 +306,7 @@ h1 span{color:#e32636}
   <div><h3>Crear cuenta</h3><input class="field" id="signupEmail" type="email" autocomplete="email" placeholder="Tu correo"><input class="field" id="signupPassword" type="password" autocomplete="new-password" placeholder="Crea una contraseña (mín. 6 caracteres)"><button class="action" onclick="signUpUser()">Registrarme</button></div>
  </div>
  <div class="profileMenuActions"><button class="smallButton" id="profileMyMusic" onclick="closeProfileMenu();showMyMusic()">Mi música</button><button class="smallButton danger" id="userLogout" style="display:none" onclick="logoutUser()">Cerrar sesión</button></div>
+ <div class="profileSettings"><button type="button" onclick="toggleProfileSettings()">⚙️ Configuración</button><div id="profileSettingsPanel" hidden><label class="dataSaverRow"><span><strong>Modo ahorro de datos</strong><small>Evita cargar portadas y artistas en segundo plano. Puedes cambiarlo cuando quieras.</small></span><input id="dataSaverToggle" type="checkbox" onchange="setDataSaver(this.checked)"></label></div></div>
 </div>
 <nav>
 <button id="navHome" class="active" onclick="showHome()">⌂ Inicio</button>
@@ -499,6 +505,11 @@ let currentOutputName='Este dispositivo',currentOutputId='',audioOutputDevices=[
 let deviceSheetOpen=false;
 
 function status(m){statusBox.textContent=m}
+function dataSaverKey(){return 'montanaMusicDataSaver_'+(currentUser?.id||'guest')}
+function isDataSaverEnabled(){try{return localStorage.getItem(dataSaverKey())==='1'}catch(_){return false}}
+function syncDataSaverControl(){const t=document.getElementById('dataSaverToggle');if(t)t.checked=isDataSaverEnabled()}
+function toggleProfileSettings(){const p=document.getElementById('profileSettingsPanel');p.hidden=!p.hidden;syncDataSaverControl()}
+function setDataSaver(enabled){try{localStorage.setItem(dataSaverKey(),enabled?'1':'0')}catch(_){}syncDataSaverControl();if(enabled){status('Modo ahorro de datos activado. Las portadas y artistas no se cargarán automáticamente.')}else{status('Modo ahorro de datos desactivado.');if(currentView==='artists')loadArtists(true)}}
 function getInfo(s){return metadata[s.path]||{}}
 function songTitle(s){return getInfo(s).title||s.name}
 function songArtist(s){return getInfo(s).artist||'Artista independiente'}
@@ -512,7 +523,7 @@ function showHome(){currentView='home';hideMainViews();homeView.style.display='b
 function showSearch(){currentView='search';hideMainViews();searchView.style.display='block';setActiveNav('navSearch');runAdvancedSearch();window.scrollTo({top:0,behavior:'smooth'});setTimeout(()=>advancedSearchInput.focus(),150)}
 function showLaunches(){currentView='launches';hideMainViews();launchesView.style.display='block';setActiveNav('navLaunches');renderSongs();window.scrollTo({top:0,behavior:'smooth'})}
 function showUnreleased(){currentView='unreleased';hideMainViews();unreleasedView.style.display='block';setActiveNav('navUnreleased');renderSongs();window.scrollTo({top:0,behavior:'smooth'})}
-function showArtists(){currentView='artists';hideMainViews();artistsView.style.display='block';setActiveNav('navArtists');renderArtists();window.scrollTo({top:0,behavior:'smooth'})}
+function showArtists(){currentView='artists';hideMainViews();artistsView.style.display='block';setActiveNav('navArtists');loadArtists().then(()=>renderArtists());window.scrollTo({top:0,behavior:'smooth'})}
 function showMyMusic(){currentView='myMusic';hideMainViews();myMusicView.style.display='block';setActiveNav('navMyMusic');if(currentUser)loadPersonalData();window.scrollTo({top:0,behavior:'smooth'})}
 function showDownloads(){currentView='downloads';hideMainViews();offlineView.style.display='block';setActiveNav('navDownloads');renderDownloads();window.scrollTo({top:0,behavior:'smooth'})}
 function setSearchFilter(filter,button){
@@ -1251,6 +1262,7 @@ const signedCoverUrlPending=new Map();
 
 // Reutiliza enlaces firmados de portadas y evita solicitudes simultáneas duplicadas.
 async function getCachedCoverUrl(path,expiresIn=3600){
+ if(isDataSaverEnabled())return {data:null,error:null};
  if(!path)return {data:null,error:null};
  const cached=signedCoverUrlCache.get(path);
  if(cached&&cached.expiresAt>Date.now()+60000)return {data:{signedUrl:cached.url},error:null};
@@ -1486,6 +1498,7 @@ async function checkUser(){
  profileInitial.setAttribute('aria-label',currentUser?'Menú de cuenta: '+currentUser.email:'Abrir menú de cuenta');
  profileMenuTitle.textContent=currentUser?'Mi cuenta':'Tu cuenta';
  profileMenuStatus.textContent=currentUser?currentUser.email:'No has iniciado sesión';
+ syncDataSaverControl();
  profileAuthForms.style.display=currentUser?'none':'grid';
  userStatus.textContent=currentUser?currentUser.email:'Inicia sesión desde tu foto de perfil';
  userLogout.style.display=currentUser?'inline-block':'none';
@@ -1842,7 +1855,7 @@ async function init(){
  try{const cachedArtists=JSON.parse(localStorage.getItem('montanaMusicArtistsCache')||'null');if(cachedArtists&&Array.isArray(cachedArtists.artists)){artists=cachedArtists.artists;artistsLoadedAt=Number(cachedArtists.savedAt)||0;await renderArtists();}}catch(_){}
  await checkUser();
  await loadSongs();
- await loadArtists();
+ if(!isDataSaverEnabled())await loadArtists();
  await refreshAudioOutputs();
 }
 
