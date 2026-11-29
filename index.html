@@ -517,7 +517,7 @@ function getInfo(s){return metadata[s.path]||{}}
 function songTitle(s){return getInfo(s).title||s.name}
 function songArtist(s){return getInfo(s).artist||'Artista independiente'}
 function songCategory(s){return getInfo(s).release_type==='ineditas'?'ineditas':'lanzamientos'}
-function displayDate(v){if(!v)return 'Fecha no disponible';const d=new Date(v);return isNaN(d)?'Fecha no disponible':d.toLocaleDateString('es-MX')}
+function displayDate(v){if(!v)return 'Fecha no disponible';const raw=String(v);const d=/^\\d{4}-\\d{2}-\\d{2}$/.test(raw)?new Date(raw+'T12:00:00'):new Date(v);return isNaN(d)?'Fecha no disponible':d.toLocaleDateString('es-MX')}
 function artistNames(v){return (v||'').split(/[,·]/).map(x=>x.trim()).filter(Boolean)}
 function normalizeSearch(v){return String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim()}
 function setActiveNav(id){['navHome','navSearch','navLaunches','navUnreleased','navArtists','navMyMusic','navDownloads'].forEach(x=>document.getElementById(x).classList.toggle('active',x===id))}
@@ -779,7 +779,7 @@ async function createSongCard(song,i,adminTools=true){
  else{const p=document.createElement('p');p.textContent='Artista independiente';aa.appendChild(p)}
  card.append(cover,title,aa);
  const offlineButton=document.createElement('button');offlineButton.className='smallButton';offlineButton.style.marginTop='10px';offlineButton.textContent=getOfflineDownloads()[song.path]?'✓ Descargada':'↓ Descargar';offlineButton.onclick=()=>downloadSong(song);card.appendChild(offlineButton);
- const cat=document.createElement('small');cat.textContent=songCategory(song)==='ineditas'?'✦ Inédita':'♫ Lanzamiento';card.appendChild(cat);
+ const cat=document.createElement('small');cat.textContent=songCategory(song)==='ineditas'?'✦ Inédita':(info.album?'♫ Canción de álbum':'♫ Sencillo');card.appendChild(cat);
  if(info.album){const x=document.createElement('small');x.textContent='Álbum: '+info.album;card.appendChild(x)}
  if(info.genre){const x=document.createElement('small');x.textContent='Género: '+info.genre;card.appendChild(x)}
  const date=document.createElement('small');date.className='releaseDate';date.textContent='Estreno: '+displayDate(info.release_date);card.appendChild(date);
