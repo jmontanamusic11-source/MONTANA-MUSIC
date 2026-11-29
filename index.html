@@ -1747,24 +1747,34 @@ async function deletePlaylist(id){
  await loadPlaylists();
 }
 
-/* SUBIDA DE CANCIONES */
+/* SUBIDA DE CANCIONES POR LOTES */
 document.getElementById('files').addEventListener('change',async e=>{
- const files=[...e.target.files].filter(f=>f.type.startsWith('audio/'));
- if(!files.length){status('Selecciona archivos de audio.');return}
- for(const f of files){
-  status('Subiendo '+f.name+'...');
-  const safe=f.name.replace(/[^a-zA-Z0-9._-]/g,'_');
-  const path=Date.now()+'-'+safe;
-  const {error}=await db.storage.from(BUCKET).upload(path,f,{contentType:f.type,upsert:false});
-  if(error){
-   status('Error al subir: '+error.message);
-   e.target.value='';
-   return;
-  }
+ const selected=[...e.target.files];
+ const audioExt=/\.(mp3|m4a|aac|wav|ogg|oga|opus|flac|wma)$/i;
+ const files=selected.filter(f=>(f.type||'').startsWith('audio/')||audioExt.test(f.name||''));
+ if(!files.length){status('Selecciona archivos de audio MP3, M4A, AAC, WAV, OGG o FLAC.');e.target.value='';return}
+ let uploaded=0,failed=0;
+ const errors=[];
+ const batchId=Date.now();
+ for(let i=0;i<files.length;i++){
+  const f=files[i];
+  const pct=Math.round((i/files.length)*100);
+  status('Subiendo canción '+(i+1)+' de '+files.length+' ('+pct+'%). Correctas: '+uploaded+' · Errores: '+failed+' · '+f.name);
+  const safe=(f.name||'cancion-audio').replace(/[^a-zA-Z0-9._-]/g,'_');
+  const path=batchId+'-'+i+'-'+safe;
+  const contentType=f.type&&f.type.startsWith('audio/')?f.type:({
+   mp3:'audio/mpeg',m4a:'audio/mp4',aac:'audio/aac',wav:'audio/wav',ogg:'audio/ogg',oga:'audio/ogg',opus:'audio/opus',flac:'audio/flac',wma:'audio/x-ms-wma'
+  }[(safe.split('.').pop()||'').toLowerCase()]||'application/octet-stream');
+  try{
+   const {error}=await db.storage.from(BUCKET).upload(path,f,{contentType,upsert:false});
+   if(error){failed++;errors.push(f.name+': '+error.message);}
+   else uploaded++;
+  }catch(err){failed++;errors.push(f.name+': '+(err?.message||'Error desconocido'));}
  }
  e.target.value='';
- status('¡Canciones subidas correctamente!');
- await loadSongs(true);
+ status('Lote terminado. Subidas: '+uploaded+' · Errores: '+failed+(errors.length?' · Primer error: '+errors[0]:''));
+ if(uploaded>0)await loadSongs(true);
+ if(errors.length)console.warn('Errores al subir canciones:',errors);
 });
 
 /* ACTUALIZACIÓN DE AUTENTICACIÓN E INICIO */
