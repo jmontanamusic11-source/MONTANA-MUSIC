@@ -1239,7 +1239,7 @@ async function getCachedCoverUrl(path,expiresIn=3600){
  if(cached&&cached.expiresAt>Date.now()+60000)return {data:{signedUrl:cached.url},error:null};
  if(signedCoverUrlPending.has(path))return signedCoverUrlPending.get(path);
  const pending=(async()=>{
-  const result=await getCachedCoverUrl(path,expiresIn);
+  const result=await db.storage.from(COVER_BUCKET).createSignedUrl(path,expiresIn);
   if(result.error||!result.data?.signedUrl)return result;
   signedCoverUrlCache.set(path,{url:result.data.signedUrl,expiresAt:Date.now()+expiresIn*1000-60000});
   if(signedCoverUrlCache.size>500)signedCoverUrlCache.delete(signedCoverUrlCache.keys().next().value);
