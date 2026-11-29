@@ -12,7 +12,19 @@ button{cursor:pointer;border:0;color:inherit;font:inherit}
 header,nav{background:#101010;padding:20px 6%;border-bottom:1px solid #292929}
 header{display:flex;justify-content:space-between;align-items:center}
 .logo{font-size:22px;font-weight:900}.logo span{color:#e32636}
-.profile{background:#e32636;border-radius:50%;width:37px;height:37px;display:grid;place-items:center}
+.profile{background:#e32636;border-radius:50%;width:37px;height:37px;display:grid;place-items:center;padding:0;font-weight:bold}
+.profileMenu{position:absolute;z-index:30;top:72px;right:6%;width:min(92vw,390px);max-height:calc(100vh - 95px);overflow:auto;background:#171717;border:1px solid #444;border-radius:14px;padding:16px;box-shadow:0 14px 40px #000b}
+.profileMenu[hidden]{display:none}
+.profileMenuHead{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.profileMenuHead strong{font-size:16px}
+.profileMenuHead button{width:30px;height:30px;border-radius:50%;background:#303030;font-size:20px}
+.profileMenu>p{color:#aaa;font-size:12px;margin:8px 0 14px;overflow-wrap:anywhere}
+.profileMenu .authGrid{grid-template-columns:1fr;gap:15px}
+.profileMenu .authGrid h3{font-size:13px;margin-bottom:5px}
+.profileMenu .field{margin:5px 0}
+.profileMenuActions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.profileMenuActions button{padding:10px 12px;border-radius:8px}
+@media(min-width:650px){.profileMenu .authGrid{grid-template-columns:1fr 1fr}}
 nav{display:flex;gap:18px;overflow-x:auto}
 nav button{background:none;color:#aaa;white-space:nowrap;font-size:13px}
 nav button.active{color:#ff4554}
@@ -280,7 +292,16 @@ h1 span{color:#e32636}
 </style>
 </head>
 <body>
-<header><div class="logo">MONTANA<span>MUSIC</span></div><div class="profile" id="profileInitial">N</div></header>
+<header><div class="logo">MONTANA<span>MUSIC</span></div><button class="profile" id="profileInitial" type="button" aria-label="Abrir menú de cuenta" aria-expanded="false" onclick="toggleProfileMenu()">N</button></header>
+<div class="profileMenu" id="profileMenu" hidden>
+ <div class="profileMenuHead"><strong id="profileMenuTitle">Tu cuenta</strong><button type="button" aria-label="Cerrar menú" onclick="closeProfileMenu()">×</button></div>
+ <p id="profileMenuStatus">No has iniciado sesión</p>
+ <div id="profileAuthForms" class="authGrid">
+  <div><h3>Iniciar sesión</h3><input class="field" id="userEmail" type="email" autocomplete="email" placeholder="Tu correo"><input class="field" id="userPassword" type="password" autocomplete="current-password" placeholder="Contraseña"><button class="action" onclick="loginUser()">Entrar</button></div>
+  <div><h3>Crear cuenta</h3><input class="field" id="signupEmail" type="email" autocomplete="email" placeholder="Tu correo"><input class="field" id="signupPassword" type="password" autocomplete="new-password" placeholder="Crea una contraseña (mín. 6 caracteres)"><button class="action" onclick="signUpUser()">Registrarme</button></div>
+ </div>
+ <div class="profileMenuActions"><button class="smallButton" id="profileMyMusic" onclick="closeProfileMenu();showMyMusic()">Mi música</button><button class="smallButton danger" id="userLogout" style="display:none" onclick="logoutUser()">Cerrar sesión</button></div>
+</div>
 <nav>
 <button id="navHome" class="active" onclick="showHome()">⌂ Inicio</button>
 <button id="navSearch" onclick="showSearch()">⌕ Buscar</button>
@@ -340,11 +361,7 @@ h1 span{color:#e32636}
 <div id="myMusicView" style="display:none">
 <section class="section"><div class="heading"><h2>♡ Mi música</h2><small id="userStatus">No has iniciado sesión</small></div>
 <div class="panel" id="accountPanel">
-<h3>Tu cuenta</h3><p style="font-size:12px;color:#aaa;line-height:1.6;margin-bottom:12px">Regístrate o inicia sesión para guardar tus favoritos y crear playlists.</p>
-<div class="authGrid">
-<div><h3>Iniciar sesión</h3><input class="field" id="userEmail" type="email" autocomplete="email" placeholder="Tu correo"><input class="field" id="userPassword" type="password" autocomplete="current-password" placeholder="Contraseña"><button class="action" onclick="loginUser()">Entrar</button></div>
-<div><h3>Crear cuenta</h3><input class="field" id="signupEmail" type="email" autocomplete="email" placeholder="Tu correo"><input class="field" id="signupPassword" type="password" autocomplete="new-password" placeholder="Crea una contraseña (mín. 6 caracteres)"><button class="action" onclick="signUpUser()">Registrarme</button></div>
-</div><div class="rowActions"><button class="smallButton danger" id="userLogout" style="display:none" onclick="logoutUser()">Cerrar sesión</button></div>
+<h3>Tu cuenta</h3><p style="font-size:12px;color:#aaa;line-height:1.6;margin-bottom:12px">Toca tu foto de perfil para iniciar sesión o administrar tu cuenta.</p>
 </div>
 <div id="personalArea" style="display:none">
 <div class="panel"><div class="heading"><h3>♡ Mis favoritos</h3><small id="favoriteCount"></small></div><div class="grid" id="favoriteGrid"></div></div>
@@ -1444,16 +1461,32 @@ audio.onpause=()=>{
 };
 
 /* CUENTAS: AUTENTICACIÓN GENERAL SEPARADA DE LOS PERMISOS ADMINISTRATIVOS */
+function toggleProfileMenu(){
+ const open=profileMenu.hidden;
+ profileMenu.hidden=!open;
+ profileInitial.setAttribute('aria-expanded',open?'true':'false');
+}
+function closeProfileMenu(){
+ profileMenu.hidden=true;
+ profileInitial.setAttribute('aria-expanded','false');
+}
+document.addEventListener('click',event=>{
+ if(!profileMenu.hidden&&!profileMenu.contains(event.target)&&!profileInitial.contains(event.target))closeProfileMenu();
+});
+document.addEventListener('keydown',event=>{if(event.key==='Escape')closeProfileMenu();});
+
 async function checkUser(){
  const {data,error}=await db.auth.getUser();
  currentUser=!error?data.user:null;
  isAdmin=!!currentUser&&currentUser.id===ADMIN_ID;
 
- loginArea.style.display=isAdmin?'none':'block';
  adminArea.style.display=isAdmin?'block':'none';
  profileInitial.textContent=currentUser?(currentUser.email||'U').charAt(0).toUpperCase():'N';
- userStatus.textContent=currentUser?currentUser.email:'No has iniciado sesión';
- accountPanel.querySelector('.rowActions').style.display=currentUser?'flex':'none';
+ profileInitial.setAttribute('aria-label',currentUser?'Menú de cuenta: '+currentUser.email:'Abrir menú de cuenta');
+ profileMenuTitle.textContent=currentUser?'Mi cuenta':'Tu cuenta';
+ profileMenuStatus.textContent=currentUser?currentUser.email:'No has iniciado sesión';
+ profileAuthForms.style.display=currentUser?'none':'grid';
+ userStatus.textContent=currentUser?currentUser.email:'Inicia sesión desde tu foto de perfil';
  userLogout.style.display=currentUser?'inline-block':'none';
  personalArea.style.display=currentUser?'block':'none';
 
@@ -1479,6 +1512,7 @@ async function loginUser(){
  if(error){status('No se pudo iniciar sesión: '+error.message);return}
  await checkUser();
  status('Sesión iniciada correctamente.');
+ closeProfileMenu();
  showMyMusic();
 }
 
@@ -1494,6 +1528,7 @@ async function signUpUser(){
  if(data.session){
   await checkUser();
   status('¡Cuenta creada! Ya puedes guardar favoritos y playlists.');
+  closeProfileMenu();
   showMyMusic();
  }else{
   status('Cuenta creada. Revisa tu correo para confirmar el registro y después inicia sesión.');
