@@ -1639,6 +1639,14 @@ async function init(){
 }
 
 init();
+
+// Cache persistente de portadas en la web: evita volver a descargar la misma
+// imagen cuando se navega por la página o se abre de nuevo.
+if('serviceWorker' in navigator && location.hostname.endsWith('github.io')){
+ window.addEventListener('load',()=>{
+  navigator.serviceWorker.register('./sw.js',{scope:'./'}).catch(error=>console.warn('No se pudo activar la caché de portadas:',error));
+ });
+}
 </script>
 </body>
 </html>
